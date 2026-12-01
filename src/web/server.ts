@@ -1,5 +1,5 @@
 // Local web app: `rem web`. Binds to 127.0.0.1 only and rejects foreign
-// Host/Origin headers, because it can spawn the user's Claude Code / Codex.
+// Host/Origin headers; report generation never invokes personal agents.
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readConfig, writeConfig } from "../config.js";
@@ -8,7 +8,7 @@ import { AREAS, reverseEngineer, VERSION, type Area, type EvidenceBundle } from 
 import { renderMarkdown } from "../report/markdown.js";
 import { validateReport } from "../report/validate.js";
 import { listRuns, loadReport, loadRun, saveReport, saveRun } from "../runs.js";
-import { PAGE } from "./page.js";
+import { ASSETS, PAGE } from "./page.js";
 
 type Event = { type: string; [k: string]: unknown };
 
@@ -75,7 +75,7 @@ async function startJob(body: { url: string; engine: EngineId; model?: string; o
         const res = await writeReport(body.engine, bundle, {
           model: body.model || undefined,
           signal: job.abort.signal,
-          onText: delta => emit(job, { type: "delta", text: delta, replace: body.engine === "codex" }),
+          onText: delta => emit(job, { type: "delta", text: delta }),
           onStatus: msg => emit(job, { type: "status", msg }),
         });
         const validation = validateReport(res.markdown, bundle);
@@ -87,7 +87,7 @@ async function startJob(body: { url: string; engine: EngineId; model?: string; o
       emit(job, { type: "error", message: err instanceof Error ? err.message : String(err) });
     } finally {
       emit(job, { type: "done" });
-      setTimeout(() => jobs.delete(job.id), 30 * 60_000);
+      setTimeout(() => jobs.delete(job.id), 30 * 60_000).unref();
     }
   })();
   return job;
@@ -99,22 +99,34 @@ function json(res: ServerResponse, status: number, data: unknown): void {
 }
 
 async function readBody(req: IncomingMessage): Promise<any> {
-  let raw = "";
+  const chunks: Buffer[] = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 1_000_000) throw new Error("body too large");
+    bytes += chunk.length;
+    if (bytes > 1_000_000) throw new Error("body too large");
+    chunks.push(chunk);
   }
-  return raw ? JSON.parse(raw) : {};
+  const raw = Buffer.concat(chunks).toString("utf8");
+  const body: unknown = raw ? JSON.parse(raw) : {};
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Expected a JSON object");
+  return body;
 }
 
-export function startWeb(port: number): Promise<string> {
-  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+export function createWebServer() {
   const server = createServer(async (req, res) => {
     try {
+      const address = server.address();
+      if (!address || typeof address === "string") return json(res, 503, { error: "not listening" });
+      const allowedHosts = new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`]);
       // DNS-rebinding / CSRF guard: only our own origin may talk to us.
       if (!allowedHosts.has(req.headers.host ?? "")) return json(res, 403, { error: "forbidden host" });
       const origin = req.headers.origin;
-      if (req.method !== "GET" && origin && !allowedHosts.has(origin.replace(/^https?:\/\//, ""))) return json(res, 403, { error: "forbidden origin" });
+      const expectedOrigin = `http://${req.headers.host}`;
+      if ((origin && origin !== expectedOrigin) || req.headers["sec-fetch-site"] === "cross-site") return json(res, 403, { error: "forbidden origin" });
+      if (req.method !== "GET") {
+        if (origin !== expectedOrigin) return json(res, 403, { error: "same-origin request required" });
+        if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") return json(res, 415, { error: "application/json required" });
+      }
 
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       const path = url.pathname;
@@ -126,10 +138,13 @@ export function startWeb(port: number): Promise<string> {
           "x-content-type-options": "nosniff",
           "referrer-policy": "no-referrer",
           "x-frame-options": "DENY",
-          // Scripts only from us + the two pinned CDNs; no framing; API calls only to ourselves.
-          "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src * data: blob:; media-src *; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data: blob:; media-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
         });
         return res.end(PAGE);
+      }
+      if (req.method === "GET" && ASSETS.has(path)) {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-store" });
+        return res.end(ASSETS.get(path));
       }
       if (req.method === "GET" && path === "/api/status") {
         const cfg = readConfig();
@@ -149,7 +164,11 @@ export function startWeb(port: number): Promise<string> {
       if (req.method === "POST" && path === "/api/runs") {
         const body = await readBody(req);
         if (typeof body.url !== "string" || !body.url.trim()) return json(res, 400, { error: "url is required" });
-        if (!["claude-code", "codex", "anthropic-api", "none"].includes(body.engine)) return json(res, 400, { error: "bad engine" });
+        if (!["anthropic-api", "none"].includes(body.engine)) return json(res, 400, { error: "bad engine" });
+        if (body.model !== undefined && (typeof body.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,80}$/.test(body.model))) return json(res, 400, { error: "bad model" });
+        if (body.only !== undefined && (!Array.isArray(body.only) || body.only.some((a: unknown) => typeof a !== "string" || !AREAS.includes(a as Area)))) return json(res, 400, { error: "bad areas" });
+        if (body.handles !== undefined && (!body.handles || typeof body.handles !== "object" || Array.isArray(body.handles) || Object.values(body.handles).some(v => typeof v !== "string"))) return json(res, 400, { error: "bad handles" });
+        if ([...jobs.values()].some(job => !job.done)) return json(res, 409, { error: "A research run is already in progress" });
         const job = await startJob(body);
         return json(res, 200, { jobId: job.id });
       }
@@ -180,6 +199,11 @@ export function startWeb(port: number): Promise<string> {
       json(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
   });
+  return server;
+}
+
+export function startWeb(port: number): Promise<string> {
+  const server = createWebServer();
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => resolve(`http://localhost:${port}`));

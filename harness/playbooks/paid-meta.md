@@ -2,7 +2,7 @@
 
 What to extract:
 - **Volume & velocity:** total ads in library, active count, ads launched in the last 30 days. High launch rate = creative-volume strategy (Advantage+ / broad targeting, creative is the targeting).
-- **Winners:** longest-running active ads. Quote their hook (first line of body), angle and CTA. 60+ days = proven.
+- **Long-running ads:** quote their hook (first line of body), angle and CTA. Sixty or more days is a longevity signal, not proof of conversions or profitability.
 - **Variants:** collation_count > 1 means many versions of the same ad (dynamic creative / copy tests).
 - **Formats:** VIDEO vs IMAGE vs CAROUSEL vs DCO. Video-heavy with talking heads usually means UGC creators.
 - **Angles:** classify each winner: problem/agitation, social proof, before/after, founder story, offer/discount, feature demo, comparison, "us vs them", listicle, testimonial, POV skit.

@@ -2,7 +2,7 @@
 
 Format: **cue** → lesson. (Evidence that taught us.) Add lessons when an eval or a human review shows a recurring miss.
 
-- **Ad active 60+ days** → treat as a proven winner; nobody keeps paying for a loser. Lead the Paid section with these. (Long-running Meta ads correlate with scaled spend.)
+- **Ad active 60+ days** → a longevity signal worth investigating. Lead with these observed examples, but label effectiveness as a hypothesis: duration alone does not establish spend, conversions, profitability, or a winning creative.
 - **Many new ads in the last 30 days + many variants (collation_count)** → active creative testing; the company is scaling Meta with a creative-volume strategy. Report launch rate.
 - **Same hook in organic top posts and in ads** → "organic-first testing" loop: they post organically, then put spend behind winners. Call it out; it's the most copyable play.
 - **Meta Pixel installed but zero ads in the library** → past or paused spend, or ads run from another page/brand. Say so; don't claim active spend.

@@ -1,10 +1,8 @@
-// Local user config (~/.config/reverse-engineer-marketing/config.json), written by the web UI.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+// Only this checkout's .local/config/config.json is used.
 import { join } from "node:path";
+import { CONFIG_DIR, readPrivateFile, writePrivateFile } from "./runtime.js";
 
-const DIR = process.env.REM_CONFIG_DIR || join(homedir(), ".config", "reverse-engineer-marketing");
-const FILE = join(DIR, "config.json");
+const FILE = join(CONFIG_DIR, "config.json");
 
 export interface UserConfig {
   scrapecreatorsKey?: string;
@@ -12,23 +10,23 @@ export interface UserConfig {
 
 export function readConfig(): UserConfig {
   try {
-    return existsSync(FILE) ? (JSON.parse(readFileSync(FILE, "utf8")) as UserConfig) : {};
+    const value: unknown = JSON.parse(readPrivateFile(FILE));
+    if (value && typeof value === "object" && "scrapecreatorsKey" in value && typeof value.scrapecreatorsKey === "string") return { scrapecreatorsKey: value.scrapecreatorsKey };
   } catch {
-    return {};
+    // Missing or malformed config leaves paid collection disabled.
   }
+  return {};
 }
 
 export function writeConfig(patch: UserConfig): UserConfig {
-  const next = { ...readConfig(), ...patch };
-  for (const [k, v] of Object.entries(next)) if (v === "" || v == null) delete (next as any)[k];
-  mkdirSync(DIR, { recursive: true });
-  writeFileSync(FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
-  chmodSync(FILE, 0o600);
+  const key = patch.scrapecreatorsKey?.trim();
+  const next: UserConfig = key ? { scrapecreatorsKey: key } : {};
+  writePrivateFile(FILE, JSON.stringify(next, null, 2));
   applyConfig(next, true);
   return next;
 }
 
-/** Env vars win over the config file unless `override` (set from the UI just now). */
+/** Explicit launch credentials win over this checkout's saved key. */
 export function applyConfig(cfg = readConfig(), override = false): void {
   if (cfg.scrapecreatorsKey && (override || !process.env.SCRAPECREATORS_API_KEY)) process.env.SCRAPECREATORS_API_KEY = cfg.scrapecreatorsKey;
   if (override && !cfg.scrapecreatorsKey) delete process.env.SCRAPECREATORS_API_KEY;

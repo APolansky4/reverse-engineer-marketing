@@ -11,13 +11,8 @@ import { loadHarness } from "../src/harness.js";
 import type { EvidenceBundle } from "../src/index.js";
 import { validateReport } from "../src/report/validate.js";
 
-try {
-  process.loadEnvFile(".env");
-} catch {
-  // optional
-}
-
 const live = process.argv.includes("--live");
+if (live) throw new Error("Live paid eval is disabled in this isolated fork. Use recorded fixtures.");
 const harness = loadHarness();
 const fixtures = (await readdir("evals/fixtures")).filter(f => f.endsWith(".evidence.json"));
 let failed = 0;

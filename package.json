@@ -1,6 +1,7 @@
 {
   "name": "reverse-engineer-marketing",
   "version": "0.1.0",
+  "private": true,
   "description": "Reverse engineer any company's marketing from one link: paid ads, organic social, SEO, founders, funnel. Evidence-backed CLI + MCP server for your agent.",
   "license": "MIT",
   "type": "module",
@@ -23,15 +24,17 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
+    "rem": "node scripts/rem.mjs",
     "build": "tsc -p tsconfig.build.json && chmod +x dist/cli.js",
-    "dev": "tsx src/cli.ts",
+    "dev": "npm run build && node scripts/rem.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "eval": "tsx evals/run.ts",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "verify": "npm run typecheck && npm test && npm run eval && npm run build"
   },
   "keywords": [
     "marketing",
@@ -48,18 +51,20 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dansugc/reverse-engineer-marketing.git"
+    "url": "git+https://github.com/APolansky4/reverse-engineer-marketing.git"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.135.0",
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "node-html-parser": "^9.0.4",
-    "zod": "^4.6.7"
+    "@anthropic-ai/sdk": "0.135.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "dompurify": "3.5.0",
+    "marked": "15.0.12",
+    "node-html-parser": "9.0.7",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
   }
 }

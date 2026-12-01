@@ -1,4 +1,7 @@
 node_modules/
+.local/
+coverage/
+evals/results.jsonl
 dist/
 rem-reports/
 .env

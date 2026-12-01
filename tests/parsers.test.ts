@@ -141,7 +141,7 @@ describe("scorecard + validator", () => {
     const v = validateReport(md, bundle);
     expect(v.ok).toBe(false);
     expect(v.checks.find(c => c.name === "citations resolve")?.detail).toContain("E9");
-    expect(v.checks.find(c => c.name === "no invented spend")?.ok).toBe(false);
+    expect(v.checks.find(c => c.name === "no unsupported spend patterns")?.ok).toBe(false);
   });
 });
 
@@ -202,7 +202,7 @@ describe("security", () => {
   });
   it("rejects model names that look like CLI flags", async () => {
     const { writeReport } = await import("../src/engines.js");
-    await expect(writeReport("claude-code", {} as any, { model: "--dangerously-skip-permissions" })).rejects.toThrow("Invalid model name");
+    await expect(writeReport("anthropic-api", {} as any, { model: "--dangerously-skip-permissions" })).rejects.toThrow("Invalid model name");
   });
 });
 
